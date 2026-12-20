@@ -163,6 +163,9 @@ AC_CHECK_FUNCS([getopt getopt_long snprintf vsnprintf sigaction])
 AC_CHECK_FUNCS([fexecve pipe2])
 AC_SEARCH_LIBS([exp], [m])
 AC_CHECK_FUNCS([eaccess faccessat])
+AC_CHECK_FUNCS([fsync])
+AC_SEARCH_LIBS([clock_gettime], [rt])
+AC_CHECK_FUNCS([clock_gettime])
 AC_SEARCH_LIBS([gethostbyname], [ws2_32])
 
 dnl Checks for libraries

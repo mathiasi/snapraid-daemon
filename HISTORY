@@ -24,6 +24,9 @@ SnapRAID-Daemon HISTORY
    requests at once with the new credentials. Credential verifications
    are now serialized, and concurrent requests wait for their turn
    instead of being rejected with HTTP 429.
+ * Fix the configuration saved by the WebUI not being synced to disk, and
+   the use of the wall clock to measure timeouts and intervals, as the
+   build never detected fsync() and clock_gettime().
 
 2.2 2026/11
 ===========
