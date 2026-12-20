@@ -37,4 +37,25 @@ jobs:
       - run: autoreconf -i
       - run: ./configure --enable-warning-as-error
       - run: make all dist check
-
+  build-mac:
+    runs-on: macos-latest
+    steps:
+    - uses: actions/checkout@v5
+    - run: brew install automake
+    - run: autoreconf -i
+    - run: ./configure --sysconfdir=/etc --enable-warning-as-error
+    - run: make all -j$(sysctl -n hw.ncpu)
+    - run: make dist check
+    - name: Install and start the launchd service
+      run: |
+        sudo make install
+        sudo launchctl bootstrap system /Library/LaunchDaemons/it.snapraid.snapraidd.plist
+        curl --fail --silent --show-error --retry 10 --retry-connrefused http://localhost:7627/snapraid/v1/system
+    - name: Save the configuration in /etc
+      run: |
+        curl --fail --silent --show-error -X PATCH -H 'Content-Type: application/json' -d '{"scrub_older_than": 11}' http://localhost:7627/snapraid/v2/config
+        grep '^scrub_older_than = 11$' /etc/snapraidd.conf
+    - name: Uninstall
+      run: |
+        sudo make uninstall
+        ! sudo launchctl print system/it.snapraid.snapraidd

@@ -1037,6 +1037,18 @@ static int config_temp_open(const char* conf_path, int* dir_fd, char* temp_name,
 		return -1;
 	}
 
+#ifdef __APPLE__
+	/*
+	 * In macOS /etc is a symlink to /private/etc, and O_NOFOLLOW rejects it.
+	 * Resolve the directory first. The ownership and permission checks below
+	 * still apply to the real directory.
+	 */
+	char real_path[PATH_MAX];
+	if (realpath(dir_path, real_path) == 0)
+		return -1;
+	sncpy(dir_path, sizeof(dir_path), real_path);
+#endif
+
 	*dir_fd = open(dir_path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
 	if (*dir_fd == -1)
 		return -1;

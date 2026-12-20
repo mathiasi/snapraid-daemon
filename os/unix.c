@@ -826,6 +826,14 @@ static int os_user_lookup(const char* run_as_user, struct os_user* user)
 		return -1;
 	}
 
+#ifdef __APPLE__
+	/* getgrouplist() can return more groups than setgroups() accepts */
+	if (ngroups > NGROUPS_MAX) {
+		os_syslog(OS_LVL_WARNING, "user %s is in %d groups, using only the first %d", run_as_user, ngroups, NGROUPS_MAX);
+		ngroups = NGROUPS_MAX;
+	}
+#endif
+
 	user->ngroups = ngroups;
 	for (int i = 0; i < ngroups; ++i) {
 		user->groups[i] = (gid_t)groups_buf[i];
@@ -1984,6 +1992,20 @@ static int groups_dropped = 0;
 static gid_t* privileged_groups = 0;
 static int privileged_group_count = 0;
 
+#if !(defined(__linux__) && defined(SYS_setresuid) && defined(SYS_setresgid))
+/*
+ * Without the raw Linux syscalls, credentials are shared by the whole process.
+ * Count the threads that need privileges, so that a thread releasing them
+ * doesn't drop them for another one still using them.
+ *
+ * The tradeoff is that until the last release all the threads, including the
+ * REST ones, and any process spawned meanwhile, run with privileges. This can
+ * last for the whole duration of a hook script.
+ */
+static pthread_mutex_t privileges_mutex = PTHREAD_MUTEX_INITIALIZER;
+static unsigned privileges_count = 0;
+#endif
+
 int os_privileges_drop(void)
 {
 	/*
@@ -2025,6 +2047,12 @@ int os_privileges_drop(void)
 				os_syslog(OS_LVL_ERROR, "failed to get supplementary groups, errno=%s(%d)", strerror(errno), errno);
 				return -1;
 			}
+
+#ifdef __APPLE__
+			/* getgroups() can return more groups than setgroups() accepts when restoring them */
+			if (privileged_group_count > NGROUPS_MAX)
+				privileged_group_count = NGROUPS_MAX;
+#endif
 
 			if (setgroups(0, 0) != 0) {
 				os_syslog(OS_LVL_ERROR, "failed to release supplementary group privileges, errno=%s(%d)", strerror(errno), errno);
@@ -2100,6 +2128,14 @@ void os_privileges_acquire(void)
 		}
 	}
 #else
+	pthread_mutex_lock(&privileges_mutex);
+
+	/* already acquired by another thread */
+	if (++privileges_count > 1) {
+		pthread_mutex_unlock(&privileges_mutex);
+		return;
+	}
+
 	if (uid_dropped) {
 		if (seteuid(0) != 0) {
 			if (errno == EPERM) {
@@ -2132,6 +2168,8 @@ void os_privileges_acquire(void)
 			}
 		}
 	}
+
+	pthread_mutex_unlock(&privileges_mutex);
 #endif
 }
 
@@ -2176,6 +2214,14 @@ void os_privileges_release(void)
 		}
 	}
 #else
+	pthread_mutex_lock(&privileges_mutex);
+
+	/* still needed by another thread */
+	if (--privileges_count > 0) {
+		pthread_mutex_unlock(&privileges_mutex);
+		return;
+	}
+
 	if (groups_dropped) {
 		if (setgroups(0, 0) != 0) {
 			if (errno == EPERM) {
@@ -2209,6 +2255,8 @@ void os_privileges_release(void)
 			}
 		}
 	}
+
+	pthread_mutex_unlock(&privileges_mutex);
 #endif
 }
 

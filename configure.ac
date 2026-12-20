@@ -47,6 +47,10 @@ is_windows=no
 AS_CASE([$host_os], [mingw*|msys*|cygwin*], [is_windows=yes])
 AM_CONDITIONAL([HOST_WINDOWS], [test "x$is_windows" = "xyes"])
 
+# Check if we are targeting macOS
+is_darwin=no
+AS_CASE([$host_os], [darwin*], [is_darwin=yes])
+
 # Check for Windows-specific tools only if on Windows
 if test "x$is_windows" = "xyes"; then
     AC_CHECK_TOOL([WINDMC], [windmc])
@@ -257,14 +261,17 @@ AC_ARG_ENABLE([warning],
 	[])
 
 AC_ARG_WITH([init-type],
-    [AS_HELP_STRING([--with-init-type=TYPE], [Init system type: systemd, bsd, or none (default: auto)])],
+    [AS_HELP_STRING([--with-init-type=TYPE], [Init system type: systemd, bsd, launchd, or none (default: auto)])],
     [init_type=$withval],
     [init_type=auto])
 
 AC_MSG_CHECKING([for init system])
 if test "x$init_type" = "xauto"; then
+  # macOS always has launchd
+  if test "x$is_darwin" = "xyes"; then
+    init_type=launchd
   # Check for standard systemd directories
-  if test -d /usr/lib/systemd/system || test -d /lib/systemd/system; then
+  elif test -d /usr/lib/systemd/system || test -d /lib/systemd/system; then
     init_type=systemd
   # Then check for BSD directory existence
   elif test -d /etc/rc.d; then
@@ -318,6 +325,16 @@ if test "x$init_type" = "xbsd"; then
     [RCDIR="$default_rcdir"]
   )
   AC_SUBST([RCDIR])
+fi
+
+if test "x$init_type" = "xlaunchd"; then
+  # Outside the prefix, because launchd starts at boot only the services in this directory
+  AC_ARG_WITH([launchddir],
+    [AS_HELP_STRING([--with-launchddir=DIR], [directory for launchd service files (default: /Library/LaunchDaemons)])],
+    [LAUNCHDDIR="$with_launchddir"],
+    [LAUNCHDDIR="/Library/LaunchDaemons"]
+  )
+  AC_SUBST([LAUNCHDDIR])
 fi
 
 if test "x$init_type" = "xsystemd"; then
@@ -386,6 +403,7 @@ WITH_TOOL([docker], [docker], [docker CLI])
 # Set Automake conditionals for the Makefile
 AM_CONDITIONAL([INSTALL_SYSTEMD], [test "x$init_type" = "xsystemd"])
 AM_CONDITIONAL([INSTALL_BSD_INIT], [test "x$init_type" = "xbsd"])
+AM_CONDITIONAL([INSTALL_LAUNCHD], [test "x$init_type" = "xlaunchd"])
 
 AC_CONFIG_FILES([Makefile])
 AC_CONFIG_FILES([pkg/snapraid-daemon.info pkg/control pkg/snapraid-daemon.spec pkg/.PKGINFO pkg/PKGBUILD pkg/.SRCINFO pkg/snapraid-daemon.nsis])

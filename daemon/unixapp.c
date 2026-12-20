@@ -11,6 +11,13 @@
 #include "support.h"
 #include "conf.h"
 
+#ifdef __APPLE__
+/* not mach/mach.h, as its thread_create() conflicts with our own */
+#include <mach/mach_host.h>
+#include <mach/mach_init.h>
+#include <mach/mach_port.h>
+#endif
+
 /****************************************************************************/
 /* signal */
 
@@ -138,10 +145,15 @@ const char* app_find_docker(void)
 }
 
 static const char* poweroff_paths[] = {
+#ifdef __APPLE__
+	/* macOS has no poweroff */
+	"/sbin/shutdown",
+#else
 	"/sbin/poweroff",
 	"/usr/sbin/poweroff",
 	"/bin/poweroff",
 	"/usr/bin/poweroff",
+#endif
 	0
 };
 
@@ -186,6 +198,64 @@ void app_default_data(char* dst, size_t dst_size, const char* root)
 	snprintf(dst, dst_size, "/usr/share/" DAEMON_NAME "/%s", root);
 }
 
+#ifdef __APPLE__
+static void sysctl_string(const char* name, char* dst, size_t dst_size)
+{
+	size_t len = dst_size;
+
+	if (sysctlbyname(name, dst, &len, 0, 0) != 0)
+		dst[0] = 0;
+}
+
+void app_system_info(struct snapraid_system* system)
+{
+	char version[KEYWORD_MAX];
+	struct utsname un;
+
+	memset(system, 0, sizeof(struct snapraid_system));
+
+	if (uname(&un) == 0) {
+		sncpy(system->hostname, sizeof(system->hostname), un.nodename);
+		sncpy(system->kernel_version, sizeof(system->kernel_version), un.release);
+	}
+
+	sysctl_string("kern.osproductversion", version, sizeof(version));
+	snprintf(system->os_distribution, sizeof(system->os_distribution), "macOS %s", version);
+
+	sysctl_string("machdep.cpu.brand_string", system->cpu_model, sizeof(system->cpu_model));
+	sysctl_string("hw.model", system->motherboard, sizeof(system->motherboard));
+
+	app_system_refresh(system);
+}
+
+void app_system_refresh(struct snapraid_system* system)
+{
+	struct timeval boot;
+	uint64_t memory;
+	size_t len;
+
+	len = sizeof(boot);
+	if (sysctlbyname("kern.boottime", &boot, &len, 0, 0) == 0)
+		system->uptime_seconds = time(0) - boot.tv_sec;
+
+	len = sizeof(memory);
+	if (sysctlbyname("hw.memsize", &memory, &len, 0, 0) == 0)
+		system->memory_total_bytes = memory;
+
+	mach_port_t host = mach_host_self();
+	vm_size_t page_size;
+	vm_statistics64_data_t vm;
+	mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+	if (host_page_size(host, &page_size) == KERN_SUCCESS
+		&& host_statistics64(host, HOST_VM_INFO64, (host_info64_t)&vm, &count) == KERN_SUCCESS) {
+		/* like MemAvailable in Linux, include the memory that can be reclaimed */
+		system->memory_free_bytes = ((uint64_t)vm.free_count + vm.inactive_count) * page_size;
+	}
+
+	/* every mach_host_self() call adds a reference to release */
+	mach_port_deallocate(mach_task_self(), host);
+}
+#else
 /**
  * @brief Parses a system attribute file.
  * @param path The filesystem path (e.g., "/proc/cpuinfo").
@@ -331,18 +401,22 @@ void app_system_info(struct snapraid_system* system)
 void app_system_refresh(struct snapraid_system* system)
 {
 	char buf[KEYWORD_MAX];
+
+#if HAVE_SYS_SYSINFO_H
 	struct sysinfo si;
 
 	if (sysinfo(&si) == 0) {
 		system->uptime_seconds = (uint64_t)si.uptime;
 		system->memory_total_bytes = ((uint64_t)si.totalram * si.mem_unit);
 	}
+#endif
 
 	if (sysattr("/proc/meminfo", "MemAvailable", ':', 1, buf, sizeof(buf))) {
 		stru64(&system->memory_free_bytes, buf);
 		system->memory_free_bytes *= 1024;
 	}
 }
+#endif
 
 void app_instance(const char* instance)
 {
@@ -357,9 +431,14 @@ int os_shutdown(void)
 		return -1;
 	}
 
-	char* argv[2];
-	argv[0] = (char*)poweroff_path;
-	argv[1] = 0;
+	char* argv[4];
+	int argc = 0;
+	argv[argc++] = (char*)poweroff_path;
+#ifdef __APPLE__
+	argv[argc++] = "-h";
+	argv[argc++] = "now";
+#endif
+	argv[argc] = 0;
 
 	log_task(LVL_INFO, "spawning poweroff to shut down system");
 	os_privileges_acquire();
@@ -518,7 +597,12 @@ static int os_pidfile(char* pidfile_path, size_t pidfile_size, const char* pidfi
 	} else {
 		if (geteuid() == 0) {
 			/* standard for root-level daemons */
+#ifdef __APPLE__
+			/* macOS has no /run */
+			snprintf(pidfile_path, pidfile_size, "/var/run/%s.pid", name);
+#else
 			snprintf(pidfile_path, pidfile_size, "/run/%s.pid", name);
+#endif
 		} else {
 			/* standard for user-level processes */
 			snprintf(pidfile_path, pidfile_size, "/tmp/%s.pid", name);
