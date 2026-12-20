@@ -2921,7 +2921,7 @@ static int handler_metrics(struct mg_connection* conn, void* cbdata)
 	/* task queue depth */
 	ss_prints(&s, "# HELP snapraid_task_queue_depth Number of tasks queued (pending)\n");
 	ss_prints(&s, "# TYPE snapraid_task_queue_depth gauge\n");
-	ss_printf(&s, "snapraid_task_queue_depth %zu\n", tommy_list_count(&runner->waiting_list));
+	ss_printf(&s, "snapraid_task_queue_depth %" PRIu64 "\n", (uint64_t)tommy_list_count(&runner->waiting_list));
 	ss_prints(&s, "\n");
 
 	/* active task (omitted when idle) */
