@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>it.snapraid.snapraidd</string>
+
+	<!-- launchd requires the process to stay in the foreground -->
+	<key>ProgramArguments</key>
+	<array>
+		<string>@bindir@/snapraidd</string>
+		<string>-f</string>
+	</array>
+
+	<!-- Start automatically at boot, without waiting for a login -->
+	<key>RunAtLoad</key>
+	<true/>
+
+	<!-- Automatically restart the daemon if it crashes -->
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+
+	<!-- SnapRAID is I/O heavy; these ensure it doesn't lag the system -->
+	<key>Nice</key>
+	<integer>19</integer>
+	<key>LowPriorityIO</key>
+	<true/>
+
+	<!-- Time to stop the running task before being killed -->
+	<key>ExitTimeOut</key>
+	<integer>60</integer>
+</dict>
+</plist>

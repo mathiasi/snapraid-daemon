@@ -46,6 +46,8 @@ snapraidd
 snapraidd.service
 snapraidd@.service
 rc.snapraidd
+it.snapraid.snapraidd.plist
+snapraidd.conf.launchd
 makeslackware.sh
 makeslackdist.sh
 pkg/snapraid-daemon.SlackBuild

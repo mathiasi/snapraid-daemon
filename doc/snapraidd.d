@@ -63,7 +63,7 @@ Options
 
 	-p, --pidfile FILE
 		Overrides the default location for the PID file. Default:
-		`/run/snapraidd.pid`.
+		`/run/snapraidd.pid`, or `/var/run/snapraidd.pid` on macOS.
 
 	-N, --no-cache
 		Forces the daemon to load web interface assets directly from the
@@ -127,9 +127,9 @@ Getting Started
 
 	Because the daemon performs direct hardware-level telemetry probes
 	(such as reading SMART attributes and managing disk power states), it
-	requires elevated privileges to function correctly. On Linux systems,
-	the daemon must be run as the root user. On Windows, it must be
-	executed as a service with equivalent system access rights.
+	requires elevated privileges to function correctly. On Linux and macOS
+	systems, the daemon must be run as the root user. On Windows, it must
+	be executed as a service with equivalent system access rights.
 
 	It is important to note that the daemon never directly reads the
 	SnapRAID CLI configuration file `snapraid.conf`. Instead, it relies
@@ -353,13 +353,13 @@ Configuration
 
     sys_engine
 	Sets the absolute path to the SnapRAID executable. If omitted,
-	the daemon searches /usr/bin and /usr/local/bin on Linux, /usr/bin
-	in Wine, and the daemon's base directory on Windows.
+	the daemon searches /usr/bin and /usr/local/bin on Linux and macOS,
+	/usr/bin in Wine, and the daemon's base directory on Windows.
 
     sys_log_directory
 	Defines where the output of individual SnapRAID commands is stored.
 	If left unset, the daemon defaults to /var/log/snapraid in Linux
-	and /log in the installation directory in Windows.
+	and macOS, and /log in the installation directory in Windows.
 
 	Setting this option to an empty value (sys_log_directory = ) will
 	explicitly disable the saving of command output to persistent files.
@@ -1408,6 +1408,38 @@ Multiple arrays in Windows
 		:C:\snapraid\snapraidd.exe --service-remove -i main
 		:C:\snapraid\snapraidd.exe --service-remove -i backup
 
+macOS
+	On macOS the daemon runs as a launchd service, started at boot as
+	root from `/Library/LaunchDaemons/it.snapraid.snapraidd.plist`.
+
+	To start, reload and stop the service:
+
+		:sudo launchctl bootstrap system /Library/LaunchDaemons/it.snapraid.snapraidd.plist
+		:sudo launchctl kill HUP system/it.snapraid.snapraidd
+		:sudo launchctl bootout system/it.snapraid.snapraidd
+
+	The following requirements and limitations apply:
+
+	* The SnapRAID CLI must support the `up` and `probe` commands on
+		macOS. In the versions where they fail, the maintenance
+		stops before running the sync.
+	* The daemon runs as root, and refuses executables that other users
+		can modify. This includes the ones installed by Homebrew, which
+		are owned by the user that installed them. Install `snapraid`
+		and `smartctl` as root, for example in `/usr/local/bin`.
+	* Spindown is not supported. Keep `spindown_idle_minutes` at 0, as in
+		the configuration installed on macOS, and let the system put the
+		disks to sleep.
+	* The configuration installed on macOS also sets
+		`probe_interval_minutes` to 0, because frequent probes may
+		keep the disks awake.
+	* If macOS denies the access to the disks, grant Full Disk Access to
+		`snapraidd` in the `Privacy & Security` system settings.
+	* External disks may not be mounted until a user logs in.
+	* A maintenance scheduled when the system is asleep is skipped.
+	* Supplementary groups over the system limit of 16 are ignored for
+		the user specified in `hook_run_as_user`.
+
 Signals
 	This section defines how the daemon responds to standard Unix signals,
 	allowing for external process control and graceful management of the
@@ -1460,7 +1492,7 @@ Files
 	web assets.
 
     /run/snapraidd.pid
-	Default PID file location.
+	Default PID file location. On macOS it is `/var/run/snapraidd.pid`.
 
     /var/log/snapraid
 	Default directory for SnapRAID command execution logs. This

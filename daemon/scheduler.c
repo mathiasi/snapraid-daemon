@@ -511,7 +511,7 @@ void* scheduler_thread(void* arg)
 	char msg[MSG_MAX];
 	int status;
 	struct snapraid_state* state = arg;
-	int64_t last;
+	time_t last;
 	struct tm last_tm;
 	int64_t last_probe_and_spindown_ts;
 	int64_t last_delete_ts;

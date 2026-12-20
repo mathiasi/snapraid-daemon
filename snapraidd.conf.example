@@ -24,8 +24,8 @@
 
 # The sys_log_directory defines where the output of individual SnapRAID
 # commands is stored. If left unset, the daemon defaults to
-# /var/log/snapraid in Linux and /log in the installation directory in
-# Windows.
+# /var/log/snapraid in Linux and macOS, and /log in the installation
+# directory in Windows.
 #
 # Setting this option to an empty value (sys_log_directory = ) will
 # explicitly disable the saving of command output to persistent files.
@@ -410,6 +410,8 @@ probe_interval_minutes = 3
 #
 # If this is set to 0 or left blank, the daemon will not manage disk power
 # states.
+#
+# In macOS keep it at 0, because spindown is not supported there.
 spindown_idle_minutes = 15
 
 # Specify an absolute path for 'hook_script' to trigger custom logic for various

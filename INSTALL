@@ -22,7 +22,7 @@ Post-Installation Setup
 -----------------------
 
 After the installation completes, the build system will automatically detect
-your init system (systemd or BSD-style) and provide instructions.
+your init system (systemd, BSD-style or launchd) and provide instructions.
 
 # Systemd (Modern Linux)
 
@@ -53,6 +53,25 @@ To start the daemon automatically at boot, append the following to your
 To start it manually:
 
     sudo /etc/rc.d/rc.snapraidd start
+
+# launchd (macOS)
+
+In macOS /usr is read-only, so configure the build with:
+
+    ./configure --sysconfdir=/etc
+
+The program is installed in /usr/local, and the service file in
+/Library/LaunchDaemons. To enable the daemon to start at boot and start it
+immediately, run:
+
+    sudo launchctl bootstrap system /Library/LaunchDaemons/it.snapraid.snapraidd.plist
+
+To check the service status, and to reload the configuration:
+
+    sudo launchctl print system/it.snapraid.snapraidd
+    sudo launchctl kill HUP system/it.snapraid.snapraidd
+
+For requirements and limitations see the "macOS" section of the manpage.
 
 
 Configuration
@@ -86,8 +105,8 @@ the source directory:
 
     sudo make uninstall
 
-On systemd units, it automatically stops the running service and disables it
-from the boot sequence.
+On systemd units and launchd, it automatically stops the running service and
+disables it from the boot sequence.
 
 For safety and audit purposes, configuration files in '/etc/' and historical
 log files in the 'sys_log_directory' are NOT removed. These must be deleted

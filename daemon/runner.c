@@ -1271,9 +1271,9 @@ static int runner_go_locked_yield(struct snapraid_state* state)
 	char msg[MSG_MAX];
 	char exit_neg_msg[MSG_MAX];
 	char sys_log_directory[PATH_MAX];
-	time_t unix_start_time;
-	time_t unix_queue_time;
-	time_t unix_end_time;
+	int64_t unix_start_time;
+	int64_t unix_queue_time;
+	int64_t unix_end_time;
 	pid_t pid = 0;
 	int cmd;
 	int high_cmd;

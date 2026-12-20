@@ -3,6 +3,9 @@ SnapRAID-Daemon HISTORY
 
 2.3 2026/12
 ===========
+ * Add support for macOS, running as a launchd service. It requires a
+   SnapRAID version supporting the "up" and "probe" commands in macOS.
+   See the "macOS" section of the manual for the limitations.
  * Fix the scrub history graph in the WebUI showing overlapping bars
    and artificial gaps when the history spans fewer than 30 days.
  * Fix automatic spindown repeatedly selecting non-rotational devices,
@@ -24,6 +27,9 @@ SnapRAID-Daemon HISTORY
    requests at once with the new credentials. Credential verifications
    are now serialized, and concurrent requests wait for their turn
    instead of being rejected with HTTP 429.
+ * Fix the configuration saved by the WebUI not being synced to disk, and
+   the use of the wall clock to measure timeouts and intervals, as the
+   build never detected fsync() and clock_gettime().
 
 2.2 2026/11
 ===========

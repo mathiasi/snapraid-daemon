@@ -22,8 +22,16 @@ rcdir = @RCDIR@
 rc_SCRIPTS = rc.snapraidd
 endif
 
-noinst_DATA = rc.snapraidd snapraidd.service snapraidd@.service
-CLEANFILES = rc.snapraidd snapraidd.service snapraidd@.service
+if INSTALL_LAUNCHD
+launchddir = @LAUNCHDDIR@
+launchd_DATA = it.snapraid.snapraidd.plist
+DEFAULT_CONF = snapraidd.conf.launchd
+else
+DEFAULT_CONF = $(srcdir)/snapraidd.conf.example
+endif
+
+noinst_DATA = rc.snapraidd snapraidd.service snapraidd@.service it.snapraid.snapraidd.plist snapraidd.conf.launchd
+CLEANFILES = rc.snapraidd snapraidd.service snapraidd@.service it.snapraid.snapraidd.plist snapraidd.conf.launchd
 
 # Web UI
 COMMANDER_DIST = \
@@ -182,7 +190,7 @@ EXTRA_DIST = \
 	daemon/resource.rc \
 	daemon/resource.manifest \
 	configure.windows-x64 \
-	snapraidd.service.in rc.snapraidd.in \
+	snapraidd.service.in rc.snapraidd.in snapraidd.plist.in \
 	makeslackware.sh.in \
 	makeslackdist.sh.in \
 	pkg/snapraid-daemon.SlackBuild.in \
@@ -288,7 +296,8 @@ install-data-hook:
 		else \
 			echo "  No configuration found. Installing default to:"; \
 			echo "  $(sysconfdir)/snapraidd.conf"; \
-			$(INSTALL) -D -m 644 $(srcdir)/snapraidd.conf.example $(sysconfdir)/snapraidd.conf; \
+			$(MKDIR_P) $(sysconfdir); \
+			$(INSTALL_DATA) $(DEFAULT_CONF) $(sysconfdir)/snapraidd.conf; \
 		fi; \
 	else \
 		echo "DESTDIR is set ($(DESTDIR)), installing example only"; \
@@ -328,6 +337,19 @@ if INSTALL_BSD_INIT
 	@echo "=================================================================="
 	@echo ""
 endif
+if INSTALL_LAUNCHD
+	@echo ""
+	@echo " Detected launchd. To start the daemon now and at boot:"
+	@echo "   sudo launchctl bootstrap system $(launchddir)/it.snapraid.snapraidd.plist"
+	@echo ""
+	@echo " To check status:"
+	@echo "   sudo launchctl print system/it.snapraid.snapraidd"
+	@echo ""
+	@echo " Once started, you can access the dashboard at:"
+	@echo "    http://localhost:7627"
+	@echo "=================================================================="
+	@echo ""
+endif
 
 uninstall-hook:
 # Uninstall localized manpages
@@ -361,6 +383,14 @@ if INSTALL_BSD_INIT
 	@echo ""
 	@echo " Note: If you added snapraidd to /etc/rc.d/rc.local, please"
 	@echo " remove those lines manually to prevent boot errors."
+endif
+if INSTALL_LAUNCHD
+	@if test -z "$(DESTDIR)"; then \
+		echo ""; \
+		echo "=================================================================="; \
+		echo "Stopping and removing launchd service..."; \
+		launchctl bootout system/it.snapraid.snapraidd 2>/dev/null || true; \
+	fi
 endif
 	@echo ""
 	@echo "=================================================================="
@@ -439,6 +469,17 @@ rc.snapraidd: rc.snapraidd.in
 		-e 's|@sysconfdir[@]|$(sysconfdir)|g' \
 		< $< > $@-t && mv $@-t $@
 
+it.snapraid.snapraidd.plist: snapraidd.plist.in
+	$(AM_V_GEN)sed \
+		-e 's|@bindir[@]|$(bindir)|g' \
+		< $< > $@-t && mv $@-t $@
+
+# In macOS disks cannot be spun down, and frequent probes may keep them awake
+snapraidd.conf.launchd: snapraidd.conf.example
+	$(AM_V_GEN)sed \
+		-e 's|^probe_interval_minutes = .*|probe_interval_minutes = 0|' \
+		-e 's|^spindown_idle_minutes = .*|spindown_idle_minutes = 0|' \
+		< $< > $@-t && mv $@-t $@
 
 # Rules for documentation
 if HAVE_ADVD2
